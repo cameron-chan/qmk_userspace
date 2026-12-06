@@ -10,6 +10,32 @@
 //     KC_LEND,
 //     KC_DLINE
 
+enum custom_keycodes {
+    CLIP_COPY = SAFE_RANGE,
+    CLIP_PASTE,
+    CLIP_CUT,
+};
+
+// Left-hand clipboard combos (no thumb). Win/Linux mode sends Ctrl+Insert,
+// Shift+Insert and Shift+Delete, which GUI apps accept and kitty can be mapped
+// to, so the same keys work in terminals without a manual Shift.
+const uint16_t PROGMEM combo_copy[]  = {KC_X, KC_C, COMBO_END};
+const uint16_t PROGMEM combo_paste[] = {KC_C, LT(2, KC_V), COMBO_END};
+const uint16_t PROGMEM combo_cut[]   = {KC_Z, KC_X, COMBO_END};
+combo_t key_combos[] = {
+    COMBO(combo_copy, CLIP_COPY),
+    COMBO(combo_paste, CLIP_PASTE),
+    COMBO(combo_cut, CLIP_CUT),
+};
+
+// Only allow combos after a short pause, so fast typing ("except") never fires them.
+#define COMBO_IDLE_MS 150
+static uint16_t last_key_press_time;
+
+bool combo_should_trigger(uint16_t combo_index, combo_t *combo, uint16_t keycode, keyrecord_t *record) {
+    return timer_elapsed(last_key_press_time) > COMBO_IDLE_MS;
+}
+
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 	[0] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_PGUP, KC_GRV, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_PGDN, KC_TAB, LALT_T(KC_A), LGUI_T(KC_S), LSFT_T(KC_D), LCTL_T(KC_F), LT(1,KC_G), LT(3,KC_H), RCTL_T(KC_J), RSFT_T(KC_K), LGUI_T(KC_L), LALT_T(KC_SCLN), KC_QUOT, KC_CAPS, KC_Z, KC_X, KC_C, LT(2,KC_V), KC_B, KC_MUTE, KC_CAPS, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, LSFT(KC_INS), KC_COPY, KC_PSTE, TG(5), LT(1,KC_ESC), KC_SPC, KC_ENT, KC_BSPC, KC_DEL, TG(2), TG(4)),
 	[1] = LAYOUT(KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_AMPR, KC_LCBR, KC_RCBR, KC_PIPE, KC_F12, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_COLN, KC_EQL, KC_PLUS, KC_MINS, KC_UNDS, KC_DLR, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_TRNS, KC_TRNS, KC_NO, KC_NO, KC_LBRC, KC_RBRC, KC_BSLS, KC_NO, KC_TRNS, KC_NO, KC_NO, KC_ESC, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO, KC_NO),
@@ -102,6 +128,27 @@ bool oled_task_user(void) {
 // }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    if (record->event.pressed) {
+        last_key_press_time = timer_read();
+    }
+
+    switch (keycode) {
+        case CLIP_COPY:
+        case CLIP_PASTE:
+        case CLIP_CUT:
+            if (record->event.pressed) {
+                bool mac = keymap_config.swap_lalt_lgui;
+                if (keycode == CLIP_COPY) {
+                    tap_code16(mac ? LGUI(KC_C) : LCTL(KC_INS));
+                } else if (keycode == CLIP_PASTE) {
+                    tap_code16(mac ? LGUI(KC_V) : LSFT(KC_INS));
+                } else {
+                    tap_code16(mac ? LGUI(KC_X) : LSFT(KC_DEL));
+                }
+            }
+            return false;
+    }
+
     // In non-Mac mode, turn Alt+C/V into Ctrl+C/V (including Ctrl+Shift+C/V).
     // Keep per-key state so the matching release is consumed even if mode or
     // modifiers change while the key is held. LT(2, KC_V) holds are untouched;
