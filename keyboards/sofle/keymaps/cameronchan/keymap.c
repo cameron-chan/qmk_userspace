@@ -29,15 +29,91 @@ combo_t key_combos[] = {
 };
 
 // Only allow combos after a short pause, so fast typing ("except") never fires them.
-#define COMBO_IDLE_MS 150
+#define COMBO_IDLE_MS 250
 static uint16_t last_key_press_time;
 
 bool combo_should_trigger(uint16_t combo_index, combo_t *combo, uint16_t keycode, keyrecord_t *record) {
     return timer_elapsed(last_key_press_time) > COMBO_IDLE_MS;
 }
 
+// Trial: hold left ring home key (LGUI_T(KC_S)) on its own, release it, then tap
+// X, C or V within the window to cut, copy or paste (same output as the combos).
+#define RING_CLIP_WINDOW_MS 500
+
+static void send_clip(uint16_t clip) {
+    bool mac = keymap_config.swap_lalt_lgui;
+    if (clip == CLIP_COPY) {
+        tap_code16(mac ? LGUI(KC_C) : LCTL(KC_INS));
+    } else if (clip == CLIP_PASTE) {
+        tap_code16(mac ? LGUI(KC_V) : LSFT(KC_INS));
+    } else {
+        tap_code16(mac ? LGUI(KC_X) : LSFT(KC_DEL));
+    }
+}
+
+// Returns false if the event was consumed by the ring-finger clipboard trigger.
+static bool process_ring_clip(uint16_t keycode, keyrecord_t *record) {
+    static bool     ring_down;
+    static bool     ring_interrupted;
+    static bool     armed;
+    static uint16_t armed_time;
+    static uint16_t consumed_key;
+    const uint16_t  ring = LGUI_T(KC_S);
+
+    if (!record->event.pressed) {
+        if (consumed_key && keycode == consumed_key) {
+            consumed_key = 0;
+            return false;
+        }
+        if (keycode == ring) {
+            ring_down = false;
+            if (record->tap.count == 0 && !ring_interrupted) {
+                // Held alone: tap a dummy modifier while the hold mod is still
+                // down so a lone Super/Alt release doesn't open a menu.
+                tap_code(KC_RCTL);
+                armed      = true;
+                armed_time = timer_read();
+            }
+        }
+        return true;
+    }
+
+    if (keycode == ring) {
+        ring_down        = true;
+        ring_interrupted = false;
+        armed            = false;
+        return true;
+    }
+    if (ring_down) {
+        ring_interrupted = true;
+        return true;
+    }
+    if (!armed) {
+        return true;
+    }
+
+    armed = false;
+    if (timer_elapsed(armed_time) > RING_CLIP_WINDOW_MS) {
+        return true;
+    }
+    uint16_t clip = 0;
+    if (keycode == KC_X) {
+        clip = CLIP_CUT;
+    } else if (keycode == KC_C) {
+        clip = CLIP_COPY;
+    } else if (keycode == LT(2, KC_V) && record->tap.count > 0) {
+        clip = CLIP_PASTE;
+    }
+    if (!clip) {
+        return true;
+    }
+    send_clip(clip);
+    consumed_key = keycode;
+    return false;
+}
+
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-	[0] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_PGUP, KC_GRV, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_PGDN, KC_TAB, LALT_T(KC_A), LGUI_T(KC_S), LSFT_T(KC_D), LCTL_T(KC_F), LT(1,KC_G), LT(3,KC_H), RCTL_T(KC_J), RSFT_T(KC_K), LGUI_T(KC_L), LALT_T(KC_SCLN), KC_QUOT, KC_CAPS, KC_Z, KC_X, KC_C, LT(2,KC_V), KC_B, KC_MUTE, KC_CAPS, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, LSFT(KC_INS), AG_TOGG, TG(5), KC_F13, KC_SPC, TG(5), KC_ENT, KC_BSPC, KC_DEL, TG(2), TG(4)),
+	[0] = LAYOUT(KC_ESC, KC_1, KC_2, KC_3, KC_4, KC_5, KC_6, KC_7, KC_8, KC_9, KC_0, KC_PGUP, KC_GRV, KC_Q, KC_W, KC_E, KC_R, KC_T, KC_Y, KC_U, KC_I, KC_O, KC_P, KC_PGDN, KC_TAB, LALT_T(KC_A), LGUI_T(KC_S), LSFT_T(KC_D), LCTL_T(KC_F), LT(1,KC_G), LT(3,KC_H), RCTL_T(KC_J), RSFT_T(KC_K), LGUI_T(KC_L), LALT_T(KC_SCLN), KC_QUOT, KC_CAPS, KC_Z, KC_X, KC_C, LT(2,KC_V), KC_B, KC_MUTE, KC_CAPS, KC_N, KC_M, KC_COMM, KC_DOT, KC_SLSH, LSFT(KC_INS), AG_TOGG, TG(5), KC_F13, KC_SPC, KC_NO, KC_ENT, KC_BSPC, KC_DEL, TG(2), TG(4)),
 	[1] = LAYOUT(KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_AMPR, KC_LCBR, KC_RCBR, KC_PIPE, KC_F12, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_COLN, KC_EQL, KC_PLUS, KC_MINS, KC_UNDS, KC_DLR, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_TRNS, KC_TRNS, KC_NO, KC_NO, KC_LBRC, KC_RBRC, KC_BSLS, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO, KC_NO),
 	[2] = LAYOUT(KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_F6, KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_HOME, LGUI(KC_LEFT), KC_UP, LGUI(KC_RGHT), KC_END, KC_F12, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO, LCTL(KC_LEFT), KC_LEFT, KC_DOWN, KC_RGHT, LCTL(KC_RGHT), KC_NO, KC_NO, KC_LALT, KC_LCTL, KC_LSFT, KC_TRNS, KC_NO, KC_TRNS, KC_TRNS, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO),
 	[3] = LAYOUT(KC_NO, KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_UNDS, LCTL(KC_Y), LCTL(KC_E), KC_DLR, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_TRNS, KC_TRNS, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_NO, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_TRNS, KC_NO, KC_NO),
@@ -132,19 +208,16 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         last_key_press_time = timer_read();
     }
 
+    if (!process_ring_clip(keycode, record)) {
+        return false;
+    }
+
     switch (keycode) {
         case CLIP_COPY:
         case CLIP_PASTE:
         case CLIP_CUT:
             if (record->event.pressed) {
-                bool mac = keymap_config.swap_lalt_lgui;
-                if (keycode == CLIP_COPY) {
-                    tap_code16(mac ? LGUI(KC_C) : LCTL(KC_INS));
-                } else if (keycode == CLIP_PASTE) {
-                    tap_code16(mac ? LGUI(KC_V) : LSFT(KC_INS));
-                } else {
-                    tap_code16(mac ? LGUI(KC_X) : LSFT(KC_DEL));
-                }
+                send_clip(keycode);
             }
             return false;
     }
