@@ -11,4 +11,4 @@ for more options.
 
 #define TAPPING_TERM 250
 
-
+#define COMBO_SHOULD_TRIGGER
